@@ -1,0 +1,21 @@
+# Copyright © Advanced Micro Devices, Inc., or its affiliates.
+#
+# SPDX-License-Identifier: MIT
+{
+  "mcpServers": {
+    "axis": {
+      "command": "node",
+      "args": ["@SERVER@"],
+      "env": {
+        "AXIS_BIN": "@AXIS_BIN@",
+        "AXIS_POLICY": "@AXIS_POLICY@",
+        "AUDIT_DB": "@AUDIT_DB@",
+        "AXIS_SESSION": "@SESSION@",
+        "AXIS_TENANT": "client-deskside",
+        "AXIS_USER": "@AXIS_USER@",
+        "AXIS_POLICY_SOURCE": "local-control",
+        "AXIS_POLICY_ID": "swebench-coding"
+      }
+    }
+  }
+}

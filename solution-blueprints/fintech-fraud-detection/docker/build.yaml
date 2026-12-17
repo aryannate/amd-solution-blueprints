@@ -1,0 +1,22 @@
+# Copyright © Advanced Micro Devices, Inc., or its affiliates.
+#
+# SPDX-License-Identifier: MIT
+
+services:
+  backend:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    image: "${REGISTRY:?Must set REGISTRY}/${ORG:?Must set ORG}/image-aimsb-fintech-fraud-detection-backend:${TAG:?Must set TAG}"
+
+  middleware:
+    build:
+      context: ../
+      dockerfile: middleware/Dockerfile
+    image: "${REGISTRY:?Must set REGISTRY}/${ORG:?Must set ORG}/image-aimsb-fintech-fraud-detection-middleware:${TAG:?Must set TAG}"
+
+  models:
+    build:
+      context: ../backend
+      dockerfile: models/Dockerfile
+    image: "${REGISTRY:?Must set REGISTRY}/${ORG:?Must set ORG}/image-aimsb-fintech-fraud-detection-models:${TAG:?Must set TAG}"

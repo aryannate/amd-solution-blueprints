@@ -1,0 +1,35 @@
+# Copyright © Advanced Micro Devices, Inc., or its affiliates.
+#
+# SPDX-License-Identifier: MIT
+
+apiVersion: v2
+name: aimsb-agentic-rag
+description: Agentic RAG application using MCP Architecture
+type: application
+version: 0.7.1
+maintainers:
+  - name: AMD
+    url: https://www.amd.com/
+dependencies:
+  - name: aimchart-llm
+    version: "0.3.0"
+    repository: "oci://registry-1.docker.io/amdenterpriseai"
+    alias: llm
+  - name: aimchart-embedding
+    version: "0.3.0"
+    repository: "oci://registry-1.docker.io/amdenterpriseai"
+    alias: embedding
+  - name: aimchart-chromadb
+    version: "0.1.4"
+    repository: "oci://registry-1.docker.io/amdenterpriseai"
+    alias: chromadb
+
+annotations:
+  org.opencontainers.image.vendor: AMD
+  com.amd.aim.description.full: "Deploys a decoupled RAG application: an MCP Knowledge Server and an Agentic UI Client."
+  com.amd.aim.description.short: "Decoupled RAG blueprint with an MCP Knowledge Server and an agentic UI client."
+  com.amd.aim.release.notes: "React UI with collection-scoped retrieval and citations; MCP Streamable HTTP"
+  com.amd.aim.hfToken.required: "not-applicable"
+  com.amd.aim.title: "Agentic RAG (MCP)"
+  com.amd.aim.tags: "agentic, rag, document-processing, mcp"
+  com.amd.aim.verticals: "knowledge-work"

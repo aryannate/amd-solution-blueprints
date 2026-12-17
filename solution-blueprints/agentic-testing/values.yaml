@@ -1,0 +1,98 @@
+# Copyright © Advanced Micro Devices, Inc., or its affiliates.
+#
+# SPDX-License-Identifier: MIT
+
+# HTTPRoute configuration (Gateway API)
+http_route:
+  enabled: false
+  gateway:
+    name: https
+    namespace: envoy-gateway-system
+
+# Streamlit UI configuration
+ui:
+  enabled: true
+  port: 8501
+
+  image:
+    repository: python
+    tag: "3.13-slim"
+    pullPolicy: IfNotPresent
+
+  service:
+    type: ClusterIP
+
+  # Test execution settings
+  maxIterations: 20
+  maxResultLength: 15000
+
+  # SSE client timeout settings (seconds)
+  sseConnectTimeout: 10
+  sseReadTimeout: 120
+
+  env:
+    PYTHONUNBUFFERED: "1"
+
+  resources:
+    limits:
+      cpu: "2"
+      memory: "4Gi"
+    requests:
+      cpu: "1"
+      memory: "2Gi"
+
+# Playwright MCP server configuration
+playwrightMcp:
+  enabled: true
+  port: 8931
+  image:
+    repository: mcr.microsoft.com/playwright/mcp
+    tag: v0.0.68
+    pullPolicy: IfNotPresent
+  resources:
+    limits:
+      cpu: "2"
+      memory: "4Gi"
+    requests:
+      cpu: "1"
+      memory: "2Gi"
+
+llm:
+  # Use existing LLM service or deploy a new one
+  existingService: null
+
+  # Change name override according to model name from image (aim-{model}:{version})
+  nameOverride: aimsb-agentic-testing-llm
+  model: "" # If connecting to an external LLM service, optionally specify model to use
+  apiKey: "" # If connecting to an external LLM service, optionally specify an API key
+  apiKeySecretRef: {}
+  # You may alternatively provide an API key that's stored in a Secret called `my-secretname` in the key `api-key` by adding:
+  # apiKeySecretRef:
+  #   name: my-secretname
+  #   key: api-key
+
+  storage:
+    ephemeral:
+      quantity: 512Gi
+      storageClassName: mlstorage
+  platformDefaults:
+    instinct:
+      image: "docker.io/amdenterpriseai/aim-openai-gpt-oss-120b:0.11.1"
+    radeon:
+      image: "docker.io/amdenterpriseai/aim-radeon-qwen-qwen3-vl-8b-instruct:0.12.0-preview"
+
+kaiwo:
+  enabled: false
+
+# Labels for Kubernetes resources
+metadata:
+  labels:
+    app.kubernetes.io/name: agentic-testing
+
+resources:
+  limits:
+    cpu: "2"
+    memory: "4Gi"
+  requests:
+    cpu: "1"
+    memory: "2Gi"

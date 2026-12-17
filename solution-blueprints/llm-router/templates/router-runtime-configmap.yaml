@@ -1,0 +1,33 @@
+# Copyright © Advanced Micro Devices, Inc., or its affiliates.
+#
+# SPDX-License-Identifier: MIT
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "router.complexName" . }}-router-runtime
+data:
+  config.yaml: |
+    routing_rules:
+{{- range $ruleName, $rule := .Values.routing.rules }}
+      - rule_name: {{ $ruleName | quote }}
+        classifier_endpoint: "{{ include "classifier.url" $ }}{{ $rule.classifier_path }}"
+        models:
+{{- range $className, $classData := $rule.classes }}
+          - name: {{ $className | quote }}
+            backend: {{ $classData.backend | quote }}
+            description: {{ $classData.description | default "" | quote }}
+{{- $apiKey := include "llm.backendApiKey" (dict "backend" $classData.backend "Values" $.Values "Release" $.Release) }}
+{{- $apiKeyEnvVar := include "llm.backendApiKeyEnvVar" (dict "backend" $classData.backend "Values" $.Values "Release" $.Release) | trim }}
+{{- if $apiKey }}
+            api_key: {{ $apiKey | quote }}
+{{- else if $apiKeyEnvVar }}
+            api_key: {{ printf "${%s}" $apiKeyEnvVar | quote }}
+{{- end }}
+{{- $modelName := include "llm.backendModelName" (dict "backend" $classData.backend "Values" $.Values "Release" $.Release) }}
+{{- if $modelName }}
+            model_name: {{ $modelName | quote }}
+{{- end }}
+            base_url_path: "{{ include "llm.backendBaseUrl" (dict "backend" $classData.backend "Values" $.Values "Release" $.Release) }}"
+{{- end }}
+{{- end }}

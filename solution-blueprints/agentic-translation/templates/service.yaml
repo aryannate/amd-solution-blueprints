@@ -1,0 +1,28 @@
+# Copyright © Advanced Micro Devices, Inc., or its affiliates.
+#
+# SPDX-License-Identifier: MIT
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "release.fullname" . }}
+  labels:
+    app: {{ include "release.fullname" . }}
+spec:
+  type: ClusterIP
+  ports:
+    {{ range $name, $port := .Values.deployment.ports }}
+    {{- if eq $name "ui" }}
+    {{- if $.Values.enableUI }}
+    - name: {{ $name }}
+      port: {{ $.Values.deployment.ports.ui }}
+      targetPort: {{ $.Values.deployment.ports.api }}
+    {{- end }}
+    {{- else }}
+    - name: {{ $name }}
+      port: {{ $port }}
+      targetPort: {{ $port }}
+    {{- end }}
+    {{- end }}
+  selector:
+    app: {{ include "release.fullname" . }}

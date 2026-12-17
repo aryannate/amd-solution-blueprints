@@ -1,0 +1,59 @@
+# Copyright © Advanced Micro Devices, Inc., or its affiliates.
+#
+# SPDX-License-Identifier: MIT
+
+image: python:3.12-bookworm
+
+llm:
+  # Use existing external AIM service instead of deploying our own
+  # Set to null or comment out to deploy own AIM service
+  existingService: null
+
+  nameOverride: aimsb-autogen-studio-llm
+
+  model: "" # If connecting to an external LLM service, optionally specify model to use
+  apiKey: "" # If connecting to an external LLM service, optionally specify an API key
+  apiKeySecretRef: {}
+  # You may alternatively provide an API key that's stored in a Secret called `my-secretname` in the key `api-key` by adding:
+  # apiKeySecretRef:
+  #   name: my-secretname
+  #   key: api-key
+
+  storage:
+    ephemeral:
+      quantity: 512Gi
+      storageClassName: mlstorage
+  platformDefaults:
+    instinct:
+      image: "docker.io/amdenterpriseai/aim-meta-llama-llama-3-3-70b-instruct:0.11.1"
+    radeon:
+      image: "docker.io/amdenterpriseai/aim-radeon-qwen-qwen3-vl-8b-instruct:0.12.0-preview"
+
+kaiwo:
+  enabled: false
+
+http_route:
+  enabled: false
+  gateway:
+    name: https
+    namespace: envoy-gateway-system
+
+metadata:
+  labels:
+    app.kubernetes.io/name: autogenstudio
+
+resources:
+  limits:
+    cpu: "2"
+    memory: "4Gi"
+  requests:
+    cpu: "1"
+    memory: "2Gi"
+
+service:
+  type: ClusterIP
+  port: 8081
+
+envVars:
+  AUTOGENSTUDIO_APPDIR: "/app/"
+  PYTHONUNBUFFERED: "1"

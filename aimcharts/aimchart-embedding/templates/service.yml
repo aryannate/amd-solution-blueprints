@@ -1,0 +1,26 @@
+# Copyright © Advanced Micro Devices, Inc., or its affiliates.
+#
+# SPDX-License-Identifier: MIT
+
+{{- $pv := include "aimchart-embedding.platformValues" . | fromYaml -}}
+{{- $ctx := merge (dict "Values" $pv) (omit . "Values") -}}
+{{- with $ctx -}}
+
+{{- if not .Values.existingService }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "aim-embedding.release.fullname" . }}
+  labels:
+    app: {{ include "aim-embedding.release.fullname" . }}
+spec:
+  type: ClusterIP
+  ports:
+  - name: http
+    port: {{ .Values.deployment.ports.http }}
+    targetPort: http
+  selector:
+    app: {{ include "aim-embedding.release.fullname" . }}
+{{- end -}}
+
+{{- end -}}

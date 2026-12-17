@@ -1,0 +1,140 @@
+# Copyright © Advanced Micro Devices, Inc., or its affiliates.
+#
+# SPDX-License-Identifier: MIT
+
+http_route:
+  enabled: false
+  gateway:
+    name: https
+    namespace: envoy-gateway-system
+
+replicaCount: 1
+enableUI: true
+
+images:
+  pythonBase: python:3.11-slim
+ports:
+  routerController: 8084
+  routerClassifier: 8010
+  ui: 8008
+
+deployDemonstrationLLMs: false
+
+primary:
+  platformDefaults:
+    instinct:
+      image: "docker.io/amdenterpriseai/aim-openai-gpt-oss-20b:0.11.1"
+    radeon:
+      image: "docker.io/amdenterpriseai/aim-radeon-meta-llama-llama-3-1-8b-instruct:0.12.0-preview"
+
+secondary:
+  platformDefaults:
+    instinct:
+      image: "docker.io/amdenterpriseai/aim-meta-llama-llama-3-3-70b-instruct:0.11.1"
+    radeon:
+      image: "docker.io/amdenterpriseai/aim-radeon-qwen-qwen3-vl-8b-instruct:0.12.0-preview"
+
+# NOTE: Any number of models with arbitrary names can be declared in this section.
+# You can add as many models as needed, each with a unique name and corresponding configuration.
+models:
+- name: primary
+  base_url: http://primary
+  api_key: "" # optional
+  api_key_secret_ref: {} # optional: {name: <secret-name>, key: <secret-key>}
+  model_name: "" # optional
+- name: secondary
+  base_url: http://secondary
+  api_key: "" # optional
+  api_key_secret_ref: {} # optional: {name: <secret-name>, key: <secret-key>}
+  model_name: "" # optional
+
+routing:
+  rules:
+    task_router:
+      classifier_path: /classify
+      classes:
+        Code Generation:
+          backend: secondary
+          description: "Any request to create, write, generate, implement or provide code in any programming language, algorithm implementations, scripts, functions, or code examples. Also includes 'how to code X', 'write a program that'."
+        Summarization:
+          backend: primary
+          description: "Tasks related to summarizing text, condensing articles, conversations, documents, providing key points or brief overviews."
+        Unknown:
+          backend: primary
+          description: "Requests that are completely unclear, off-topic, spam, or do not match ANY of the defined categories at all. Use only as last resort when the message has no relation to other categories."
+
+    complexity_router:
+      classifier_path: /classify
+      classes:
+        Hard:
+          backend: secondary
+          description: "High-effort tasks: algorithms, complex math, deep multi-step reasoning, code writing, advanced technical topics."
+        Middle:
+          backend: secondary
+          description: "Medium effort tasks: short explanations, standard how-to questions, everyday problem solving, moderate knowledge recall."
+        Easy:
+          backend: primary
+          description: "Very low-effort interactions: greetings, simple yes/no questions, basic facts, casual chat. No deep thinking required."
+        Unknown:
+          backend: primary
+          description: "Requests that are completely unclear, off-topic, spam, or do not match ANY of the defined categories at all. Use only as last resort when the message has no relation to other categories."
+
+classifier:
+  llmBackend: secondary
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 2
+      memory: 4Gi
+
+logLevel: "DEBUG"
+
+secrets:
+  # full | user_only
+  CLASSIFIER_CONTEXT_MODE: full
+  # quantity of last messages for context classifier
+  CLASSIFIER_CONTEXT_TURNS: 5
+
+storage:
+  ephemeral:
+    storageClassName: null
+    quantity: 1Gi
+  dshm:
+    sizeLimit: 1Gi
+
+ui:
+  resources:
+    requests:
+      cpu: 100m
+      memory: 1Gi
+    limits:
+      cpu: 2
+      memory: 4Gi
+
+controller:
+  resources:
+    requests:
+      cpu: 2
+      memory: 128Mi
+    limits:
+      cpu: 2
+      memory: 4Gi
+
+# Minimal overrides only; everything else inherits aimchart-embedding defaults.
+# To run the embedding service on CPU instead of GPU, add --set embedding.platform=epyc at deploy time.
+embedding:
+  enabled: true
+  nameOverride: "aimchart-embedding"
+  # Keep the served model and classifier request model aligned on every platform.
+  model: "intfloat/multilingual-e5-large-instruct"
+  platformDefaults:
+    epyc:
+      resources:
+        requests:
+          cpu: "2"
+          memory: "32Gi"
+        limits:
+          cpu: "4"
+          memory: "32Gi"

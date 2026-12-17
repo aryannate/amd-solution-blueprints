@@ -1,0 +1,25 @@
+# Copyright © Advanced Micro Devices, Inc., or its affiliates.
+#
+# SPDX-License-Identifier: MIT
+
+apiVersion: v2
+name: aimsb-agentic-testing
+description: Quality assurance testing framework
+type: application
+maintainers:
+- name: AMD
+  url: https://www.amd.com/
+version: 0.5.4
+dependencies:
+- name: aimchart-llm
+  version: 0.3.0
+  repository: oci://registry-1.docker.io/amdenterpriseai
+  alias: llm
+annotations:
+  org.opencontainers.image.vendor: AMD
+  com.amd.aim.title: "Agentic Testing"
+  com.amd.aim.description.full: "AI-powered UI testing framework that uses an LLM agent for browser automation. The agent interprets test specifications, executes them automatically and generates test code that can be integrated into CI/CD pipelines for continuous testing."
+  com.amd.aim.description.short: "AI-powered UI testing with an LLM agent that interprets specs, automates browser tests, and generates CI-ready test code."
+  com.amd.aim.hfToken.required: "not-applicable"
+  com.amd.aim.tags: "agentic, testing, quality-assurance, browser-automation, mcp"
+  com.amd.aim.verticals: "software-development-tools"

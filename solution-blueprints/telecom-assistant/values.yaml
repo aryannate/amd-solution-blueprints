@@ -1,0 +1,287 @@
+# Copyright © Advanced Micro Devices, Inc., or its affiliates.
+#
+# SPDX-License-Identifier: MIT
+
+# Default values for telecom-assistant.
+metadata:
+  labels: {}
+
+http_route:
+  enabled: false
+  gateway:
+    name: https
+    namespace: envoy-gateway-system
+
+# Name of a Kubernetes Secret containing LiveKit and LibreDesk credentials.
+# Create the Secret before deploying — see docs/README.md for instructions.
+# The Secret must contain these data keys:
+#   livekit-api-key                  — LiveKit API key (used by agent, frontend, and LiveKit server)
+#   livekit-api-secret               — LiveKit API secret (used by agent, frontend, and LiveKit server)
+#   keys.yaml                        — LiveKit server key file: "<livekit-api-key>: <livekit-api-secret>\n"
+#   libredesk-token                  — LibreDesk API token in "api_key:api_secret" format (used by agent)
+#   libredesk-system-user-password   — LibreDesk System admin user password
+#   libredesk-encryption-key         — 32-char hex key for LibreDesk at-rest encryption (generate: openssl rand -hex 16)
+#                                      WARNING: do not rotate after first deployment — changing this key makes
+#                                      previously stored LibreDesk data (OAuth tokens, SMTP creds, etc.) unreadable.
+credentials:
+  existingSecret: "telecom-credentials"
+
+imagePullPolicy: Always
+imagePullSecrets: []
+
+storage:
+  ephemeral:
+    quantity: 20Gi
+    storageClassName: mlstorage
+    accessModes:
+      - ReadWriteOnce
+  dshm:
+    sizeLimit: 4Gi
+
+resources:
+  requests:
+    cpu: "500m"
+    memory: "2Gi"
+  limits:
+    cpu: "2"
+    memory: "4Gi"
+
+env_vars: {}
+
+mainServices:
+  bssgateway:
+    enabled: true
+    replicas: 1
+    image:
+      repository: "docker.io/amdenterpriseai/image-aimsb-telecom-assistant-bssgateway"
+      tag: "{{ .Chart.Version }}"
+    port: 8001
+    run: "uvicorn main:app --host 0.0.0.0 --port 8001"
+
+  agent:
+    enabled: true
+    replicas: 1
+    image:
+      repository: "docker.io/amdenterpriseai/image-aimsb-telecom-assistant-agent"
+      tag: "{{ .Chart.Version }}"
+    port: 8002
+    run: "uv run python agent.py start"
+    # The following env keys are auto-derived when absent:
+    #   LLM_BASE_URL, STT_BASE_URL, TTS_BASE_URL, TTS_BASE_URL, BSSGATEWAY_URL,
+    #   CHROMA_URL, EMBEDDINGS_URL, VLM_BASE_URL, LIVEKIT_URL, LIBREDESK_URL, REDIS_HOST
+    # Override any of them here to use a custom value instead.
+    env:
+      LOG_LEVEL: "INFO"
+      STT_MODEL: "Qwen/Qwen3-ASR-1.7B"
+      STT_API_KEY: "no-key-required"
+      LLM_MODEL: "openai/gpt-oss-120b"
+      LLM_API_KEY: "no-key-required"
+      TTS_MODEL: "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice"
+      TTS_API_KEY: "no-key-required"
+      TTS_VOICE: "Aiden"
+      COLLECTION_NAME: "billing_docs"
+      EMBEDDINGS_API_KEY: "no-key-required"
+      EMBEDDINGS_MODEL: "intfloat/multilingual-e5-large-instruct"
+      LIBREDESK_INBOX_ID: 1
+      REDIS_PORT: "6379"
+      REDIS_DB: "0"
+      REDIS_PASSWORD: ""
+      VLM_API_KEY: ""
+      VLM_MODEL_NAME: ""
+
+  frontend:
+    enabled: true
+    replicas: 1
+    image:
+      repository: "docker.io/amdenterpriseai/image-aimsb-telecom-assistant-frontend"
+      tag: "{{ .Chart.Version }}"
+    run: "node server/index.cjs"
+    port: 3000
+    env:
+      NODE_ENV: production
+      AGENT_URL: ""
+      LIVEKIT_URL: ""
+
+
+infraServices:
+  redis:
+    enabled: true
+    image: "redis:7.2-alpine"
+    ports:
+      - name: redis
+        port: 6379
+    command: ["redis-server", "--appendonly", "no"]
+    readinessProbe:
+      exec:
+        command: [ "redis-cli", "ping" ]
+      initialDelaySeconds: 5
+      periodSeconds: 5
+
+  postgres:
+    enabled: true
+    image: postgres:17-alpine
+    ports:
+      - name: postgres
+        port: 5432
+    env:
+      # Change envs if additional security in prod required
+      POSTGRES_USER: libredesk
+      POSTGRES_PASSWORD: libredesk
+      POSTGRES_DB: libredesk
+    volumeMounts:
+      - name: postgres-data
+        mountPath: /var/lib/postgresql/data
+    volumes:
+      - name: postgres-data
+        emptyDir: {}
+    readinessProbe:
+      exec:
+        command: [ "pg_isready", "-U", "libredesk" ]
+      initialDelaySeconds: 10
+      periodSeconds: 5
+
+  libredesk:
+    enabled: true
+    image: libredesk/libredesk:v1.0.3
+    ports:
+      - name: http
+        port: 9000
+    env: {}
+    # Passwords and the encryption key are loaded from credentials.existingSecret —
+    # do not set LIBREDESK_SYSTEM_USER_PASSWORD or LIBREDESK_ENCRYPTION_KEY here.
+    # Postgres config
+    db:
+      port: 5432
+      name: libredesk
+      username: libredesk
+      password: libredesk
+      ssl_mode: disable
+    # Encryption key is loaded from credentials.existingSecret (key: libredesk-encryption-key).
+    # Generate with: openssl rand -hex 16  (must be 32 hex characters).
+    # WARNING: do not rotate after first deployment — changing this key makes previously stored
+    # LibreDesk data (OAuth tokens, SMTP credentials, etc.) unreadable.
+    command: [ "sh", "-c" ]
+    args:
+      - >
+            mkdir -p /tmp/libredesk &&
+            sed "s/__ENCRYPTION_KEY__/${LIBREDESK_ENCRYPTION_KEY}/g" /libredesk/config.toml > /tmp/libredesk/config.toml &&
+            ./libredesk --install --idempotent-install --yes --config /tmp/libredesk/config.toml &&
+            ./libredesk --upgrade --yes --config /tmp/libredesk/config.toml &&
+            ./libredesk --config /tmp/libredesk/config.toml
+    volumeMounts:
+      - name: libredesk-config
+        mountPath: /libredesk/config.toml
+        subPath: config.toml
+      - name: libredesk-uploads
+        mountPath: /libredesk/uploads
+    volumes:
+      - name: libredesk-config
+        configMap:
+          name: libredesk-config
+      - name: libredesk-uploads
+        emptyDir: {}
+    readinessProbe:
+      tcpSocket:
+        port: 9000
+      initialDelaySeconds: 10
+      periodSeconds: 10
+    livenessProbe:
+      tcpSocket:
+        port: 9000
+      initialDelaySeconds: 60
+      periodSeconds: 30
+
+# Vector storage
+chromadb:
+  existingService: null
+  resources:
+    requests: { cpu: "1", memory: "4Gi" }
+    limits: { cpu: "2", memory: "8Gi" }
+  deployment:
+    ports:
+      http: 8000
+  persistence:
+    enabled: true
+    size: 25Gi
+    storageClassName: mlstorage
+
+# Embedding
+embedding:
+  nameOverride: "aimchart-embedding"
+
+# LiveKit
+livekit:
+  enabled: true
+  exposure:
+    # LiveKit signaling exposure: nodePort by default; use httpRoute to publish through a Gateway.
+    mode: nodePort
+  nameOverride: livekit
+  nodeSelector: {}
+  image:
+    tag: v1.9.12
+  livekit:
+    port: 7880
+    rtc:
+      tcp_port: 7881
+      # When stunner.enabled=true, LiveKit does NOT need to expose UDP range directly —
+      # media comes in via STUNner TURN. use_external_ip is false so LiveKit doesn't
+      # try to self-detect and advertise a node IP; STUNner's LoadBalancer IP is used instead.
+      use_external_ip: false
+      port_range_start: 50000
+      port_range_end: 60000
+    keys: {}      # never ship keys here — loaded from Secret via storeKeysInSecret below
+    key_file: keys.yaml
+  storeKeysInSecret:
+    enabled: true
+    # Must match credentials.existingSecret. If you change the secret name, update both.
+    existingSecret: "telecom-credentials"
+
+# Models
+stt:
+  nameOverride: "qwen-asr"
+
+llm:
+  nameOverride: "aimsb-telecom-assistant-llm"
+  image: "docker.io/amdenterpriseai/aim-openai-gpt-oss-120b:0.11.1"
+
+  storage:
+    ephemeral:
+      quantity: 512Gi
+      storageClassName: mlstorage
+
+  env_vars:
+    AIM_ENGINE_ARGS: '{"enable-prefix-caching": null}'
+
+tts:
+  nameOverride: "qwen-tts"
+
+vlm:
+  image: "amdenterpriseai/aim-mistralai-mistral-small-3-2-24b-instruct-2506:0.11.1"
+
+# =============================================================================
+# STUNner — Kubernetes-native WebRTC media gateway.
+#
+# Acts as a TURN server ingress proxy: browsers connect to STUNner via UDP:3478
+# (single LoadBalancer port), STUNner routes media internally to LiveKit pods.
+# This replaces the wide UDP 50000-60000 node-level exposure entirely.
+#
+# PREREQUISITE: The STUNner operator and the shared "stunner" GatewayClass must
+# be installed cluster-wide by a cluster-admin before deploying this chart.
+# Run ./install-prerequisites.sh once per cluster.
+#
+# Each blueprint deployment creates its own Gateway, GatewayConfig, and UDPRoute.
+# The shared cluster-level operator reconciles them independently, so multiple
+# blueprint deployments can coexist on the same cluster without conflicts.
+# =============================================================================
+stunner:
+  enabled: true
+
+  # TURN credentials used by browsers to authenticate with STUNner.
+  # Must match what LiveKit advertises to clients in its TURN config.
+  auth:
+    username: "stunner-user"
+    password: "stunner-pass"
+
+  # UDP port exposed via LoadBalancer for TURN signaling.
+  gateway:
+    port: 3478
